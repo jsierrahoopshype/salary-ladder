@@ -171,13 +171,25 @@ export function buildPool({ finderDir, headshotsDir, config, crosswalk, exclude,
   return { players, report };
 }
 
+/**
+ * A big pool-size change is real, not a broken source, once it has held: the
+ * size an earlier day's attempt recorded in data/pool-check.json is within
+ * max_pool_change of today's. Without this the check compared against the
+ * last *saved* snapshot forever, so one real drop (preseason cuts, Oct 2026)
+ * blocked every day after it.
+ */
+export function sizeChangeHeld(size, lastAttempt, today, config) {
+  if (!lastAttempt || !lastAttempt.size || !(lastAttempt.date < today)) return false;
+  return Math.abs(size - lastAttempt.size) / lastAttempt.size <= config.max_pool_change;
+}
+
 /** Spec 17 safety checks. Returns a list of problems (empty = publish). */
-export function safetyChecks(players, report, previous, config) {
+export function safetyChecks(players, report, previous, config, { sizeHeld = false } = {}) {
   const problems = [];
   if (players.length < 100) problems.push(`pool has only ${players.length} players`);
   if (previous) {
     const change = Math.abs(players.length - previous.players.length) / previous.players.length;
-    if (change > config.max_pool_change) {
+    if (change > config.max_pool_change && !sizeHeld) {
       problems.push(`pool size changed ${(change * 100).toFixed(1)}% (${previous.players.length} -> ${players.length})`);
     }
     const prevTop = previous.players.at(-1);

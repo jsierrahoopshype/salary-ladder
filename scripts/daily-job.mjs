@@ -19,7 +19,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { buildPool, safetyChecks } from './lib/pool.mjs';
+import { buildPool, safetyChecks, sizeChangeHeld } from './lib/pool.mjs';
 import { ROOT, readJson, snapshotPath, dailyPath, writeOnce, latestSnapshot, addDays, makeDaily } from './lib/files.mjs';
 
 const { values: args } = parseArgs({
@@ -89,7 +89,20 @@ if (finderBuilt === today && rosterBuilt === finderBuiltAt) {
   } else {
     const { players, report } = buildPool({ finderDir: args.finder, headshotsDir: args.headshots, config, crosswalk, exclude });
     const prev = latestSnapshot(root, config.season, addDays(today, -1));
-    const problems = safetyChecks(players, report, prev ? readJson(prev.file) : null, config);
+    const prevSnap = prev ? readJson(prev.file) : null;
+    // Each day's attempted pool size, so a big change that holds from one day
+    // to the next counts as real (see sizeChangeHeld in lib/pool.mjs).
+    const checkFile = path.join(root, 'data', 'pool-check.json');
+    const checks = fs.existsSync(checkFile) ? readJson(checkFile) : { attempts: [] };
+    const lastAttempt = checks.attempts.filter((a) => a.date < today).at(-1) ?? null;
+    const sizeHeld = sizeChangeHeld(players.length, lastAttempt, today, config);
+    const problems = safetyChecks(players, report, prevSnap, config, { sizeHeld });
+    checks.attempts = [...checks.attempts.filter((a) => a.date !== today), { date: today, size: players.length }].slice(-14);
+    fs.writeFileSync(checkFile, JSON.stringify(checks, null, 1) + '\n');
+    const bigChange = prevSnap && Math.abs(players.length - prevSnap.players.length) / prevSnap.players.length > config.max_pool_change;
+    if (sizeHeld && bigChange) {
+      say(`Pool size changed a lot since the ${prev.date} snapshot (${prevSnap.players.length} -> ${players.length}), but it held since ${lastAttempt.date} (${lastAttempt.size}), so it counts as real.`);
+    }
     say(`Pool: ${players.length} players; top ${report.top?.name} $${report.top?.salary}. Left out: ${JSON.stringify(report.out)}`);
     // Only names that weren't on yesterday's lists raise an issue.
     const reviewFile = path.join(root, 'data', 'review.json');

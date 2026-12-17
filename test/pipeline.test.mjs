@@ -70,6 +70,7 @@ function fakeRepo(dir, config = {}) {
   for (const d of ['rules', 'pipeline', 'data']) fs.cpSync(path.join(REPO, d), path.join(root, d), { recursive: true });
   fs.rmSync(path.join(root, 'data', 'snapshots'), { recursive: true, force: true });
   fs.rmSync(path.join(root, 'data', 'review.json'), { force: true });
+  fs.rmSync(path.join(root, 'data', 'pool-check.json'), { force: true });
   const file = path.join(root, 'pipeline', 'config.json');
   fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), ...config }));
   return root;
@@ -153,6 +154,48 @@ test('the stand-in roster (before roster_status.json) gives the same pool', () =
   }).players;
   assert.deepEqual(pool('standin'), pool('roster_status'));
   assert.equal(pool('roster_status').length, 158);
+});
+
+test('daily job: a big pool-size change is blocked the first day, published once it holds', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ladder-'));
+  const src = fakeSources(dir, '2026-10-08');
+  const root = fakeRepo(dir);
+  const snap = (d) => path.join(root, 'data', 'snapshots', '2026-27', `${d}.json`);
+  run(root, src, '2026-10-08T12:17:00Z');
+  assert.ok(fs.existsSync(snap('2026-10-08')));
+
+  // Cut 30 players (about 19%), the way preseason cuts did in Oct 2026.
+  const cut = (date) => {
+    const rf = path.join(src.finder, 'data', 'roster_status.json');
+    const r = JSON.parse(fs.readFileSync(rf, 'utf8'));
+    r.players.slice(30, 60).forEach((p) => { p.contract = 'two_way'; });
+    fs.writeFileSync(rf, JSON.stringify({ ...r, built: `${date}T11:00:00` }));
+    const df = path.join(src.finder, 'data', 'data.json');
+    const d = JSON.parse(fs.readFileSync(df, 'utf8'));
+    fs.writeFileSync(df, JSON.stringify({ ...d, meta: { built: `${date}T11:00:00` } }));
+  };
+
+  // Day 1 of the change: blocked, like before.
+  cut('2026-10-09');
+  const day1 = run(root, src, '2026-10-09T12:17:00Z');
+  assert.match(day1, /Safety checks failed: pool size changed/);
+  assert.ok(!fs.existsSync(snap('2026-10-09')));
+  // An hour later the same day still doesn't count as "held".
+  assert.match(run(root, src, '2026-10-09T13:17:00Z'), /Safety checks failed/);
+  // The 22:17 run builds tomorrow's Daily from the last saved snapshot.
+  assert.match(run(root, src, '2026-10-09T22:17:00Z'), /Falling back to the 2026-10-08 snapshot/);
+  const published = fs.readFileSync(path.join(root, 'daily', '2026-10-10.json'), 'utf8');
+
+  // Day 2, same size: the change held, so today's snapshot is saved.
+  cut('2026-10-10');
+  const day2 = run(root, src, '2026-10-10T12:17:00Z');
+  assert.match(day2, /held since 2026-10-09/);
+  assert.match(day2, /Saved data\/snapshots\/2026-27\/2026-10-10\.json/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'daily', '2026-10-11.json'), 'utf8')).salaries_as_of, '2026-10-10');
+  // Days published earlier are untouched.
+  assert.equal(fs.readFileSync(path.join(root, 'daily', '2026-10-10.json'), 'utf8'), published);
+  const checks = JSON.parse(fs.readFileSync(path.join(root, 'data', 'pool-check.json'), 'utf8'));
+  assert.deepEqual(checks.attempts.map((a) => a.date), ['2026-10-08', '2026-10-09', '2026-10-10']);
 });
 
 test('published files are never overwritten', () => {
