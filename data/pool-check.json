@@ -1,0 +1,9 @@
+{
+ "_about": "Each day's attempted pool size (scripts/daily-job.mjs). A big size change counts as real once it holds from one day to the next. Seeded with the Dec 16, 2026 attempt (432 players, issue #109).",
+ "attempts": [
+  {
+   "date": "2026-12-16",
+   "size": 432
+  }
+ ]
+}
