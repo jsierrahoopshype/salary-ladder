@@ -596,6 +596,17 @@ function sendGame(game) {
 /** The summary on the end screen right now, if any. */
 let shown = null;
 
+// The same receipt saves today's result on the player's HoopsMatic profile, if
+// this browser has one (hoopsmatic-accounts, POST /profile/api/result; without
+// one nothing is stored). Sent and forgotten: the game never waits for the
+// reply or shows an error. A receipt sent again changes nothing there.
+function sendProfile(receipt) {
+  if (location.hostname !== 'hoopsmatic.com' || typeof receipt !== 'string') return;
+  try {
+    fetch('/profile/api/result', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ receipt }) }).catch(() => {});
+  } catch (e) { /* the game never depends on it */ }
+}
+
 /** Sends a finished game and shows what the server says. */
 async function record(summary) {
   if (summary.server !== 'pending' || !summary.game) return;
@@ -609,6 +620,7 @@ async function record(summary) {
   // HoopsMatic Badges: the server's sealed receipt goes to the shared games script, which sends it to
   // hoopsmatic.com/badges when it could count. A game without a receipt changes nothing.
   if (r.ok && r.badgeReceipt && window.HMGames && window.HMGames.badgeResult) window.HMGames.badgeResult('salaryladder', r.badgeReceipt);
+  if (r.ok && summary.mode === 'daily') sendProfile(r.badgeReceipt);
 }
 
 function isTodaysBest(summary) {
