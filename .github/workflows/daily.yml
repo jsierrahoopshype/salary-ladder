@@ -61,4 +61,7 @@ jobs:
         name: Tell Jorge
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh issue create --title "$(head -1 build/issue.md | sed 's/^## //')" --body-file build/issue.md
+        # The mention is what makes GitHub email him: nobody watches this repo.
+        run: |
+          { printf '@%s\n\n' "$GITHUB_REPOSITORY_OWNER"; cat build/issue.md; } |
+            gh issue create --title "$(head -1 build/issue.md | sed 's/^## //')" --body-file -
