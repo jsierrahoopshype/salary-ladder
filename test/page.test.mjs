@@ -348,3 +348,12 @@ test('link-preview picture: extension-less address, 1200x630, small, approved wo
   assert.deepEqual([OG_WIDTH, OG_HEIGHT], [1200, 630]);
   for (const key of OG_TEXT_KEYS) assert.ok(key in COPY, `${key} is approved wording`);
 });
+
+test('headshots: face-fill files in full circles on #f0f0f2, never a dark one', () => {
+  const css = fs.readFileSync(new URL('../page/style.css', import.meta.url), 'utf8');
+  const app = fs.readFileSync(new URL('../page/app.js', import.meta.url), 'utf8');
+  assert.ok(!/3a3a44/.test(css));
+  assert.equal(css.match(/background:#f0f0f2;border:1px solid #26264c/g).length, 3);
+  assert.match(app, /CARD_CROP = 'face-fill-320'/);
+  assert.match(app, /SMALL_CROP = 'face-fill'/);
+});

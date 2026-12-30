@@ -18,7 +18,7 @@ const HEADSHOTS = 'https://jsierrahoopshype.github.io/nba-headshots/players/head
 // small spots (end screen, contract pick) the 160px ones. A player with no
 // face-fill file shows no circle at all (never initials).
 const CARD_CROP = 'face-fill-320';
-const FACE_BG = '#3a3a44'; // the circle behind a headshot (style.css: .face)
+const FACE_BG = '#3a3a44'; // the circle behind the headshot on the share picture
 const SMALL_CROP = 'face-fill';
 const crop = (p, dir) => `${HEADSHOTS}${dir}/${p.img.split('/').pop().replace(/\.\w+$/, '')}.webp`;
 const LOGOS = 'https://jsierrahoopshype.github.io/nba-headshots/teams/logos/current/svg/';
